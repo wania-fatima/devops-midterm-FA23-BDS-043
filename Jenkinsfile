@@ -5,6 +5,7 @@ pipeline {
   environment {
     IMAGE = 'midterm-api'
     CONTAINER = 'midterm-api'
+    DH_REPO = 'waniafatima/midterm-api'
   }
   stages {
     stage('Fetch latest data') {
@@ -43,6 +44,26 @@ pipeline {
           done
           echo "App did not come up"; docker logs ${CONTAINER}; exit 1
         '''
+      }
+    }
+    stage('Push to DockerHub') {
+      steps {
+        catchError(buildResult: 'SUCCESS', stageResult: 'FAILURE') {
+          withCredentials([usernamePassword(credentialsId: 'dockerhub', usernameVariable: 'DH_USER', passwordVariable: 'DH_PASS')]) {
+            sh '''
+              export DOCKER_CONFIG=$WORKSPACE/.dockercfg
+              mkdir -p $DOCKER_CONFIG
+              echo "$DH_PASS" | docker login -u "$DH_USER" --password-stdin
+              SHORT=$(echo "$GIT_COMMIT" | cut -c1-7)
+              docker tag ${IMAGE}:latest ${DH_REPO}:latest
+              docker tag ${IMAGE}:latest ${DH_REPO}:${SHORT}
+              docker push ${DH_REPO}:latest
+              docker push ${DH_REPO}:${SHORT}
+              docker logout || true
+              rm -rf $DOCKER_CONFIG
+            '''
+          }
+        }
       }
     }
   }
